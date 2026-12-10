@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="manifest.json">
+<title>JARVIS</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #0b1220; color: #e6edf7;
+       height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+header { padding: 14px 16px; font-weight: 700; letter-spacing: 2px; border-bottom: 1px solid #1e2a40;
+         display: flex; justify-content: space-between; align-items: center; }
+#status { font-size: 12px; color: #7fb3ff; font-weight: 400; letter-spacing: 0; }
+#log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 85%; padding: 10px 12px; border-radius: 12px; line-height: 1.4; white-space: pre-wrap; }
+.user { align-self: flex-end; background: #1d4ed8; }
+.jarvis { align-self: flex-start; background: #172238; }
+form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid #1e2a40;
+       padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+input { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid #2a3a58; background: #0f1a2e;
+        color: inherit; font-size: 16px; }
+button { padding: 0 16px; border-radius: 10px; border: 0; background: #2563eb; color: #fff; font-size: 15px; }
+#mic { background: #0f766e; }
+button:disabled { opacity: .4; }
+</style>
+</head>
+<body>
+<header><span>JARVIS</span><span id="status">Ready</span></header>
+<div id="log"></div>
+<form id="form">
+  <button type="button" id="mic" title="Speak">🎙</button>
+  <input id="input" placeholder="Say or type: open maps, search ..., time" autocomplete="off">
+  <button type="submit">Send</button>
+</form>
+
+<script>
+const log = document.getElementById('log');
+const statusEl = document.getElementById('status');
+const input = document.getElementById('input');
+const mic = document.getElementById('mic');
+
+// Apps you allow Jarvis to open (web links). Add your own here.
+const APPS = {
+  maps: 'https://maps.google.com/',
+  youtube: 'https://www.youtube.com/',
+  gmail: 'https://mail.google.com/',
+  whatsapp: 'https://web.whatsapp.com/'
+};
+
+function add(text, who) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + who;
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+}
+
+function say(text) {
+  add(text, 'jarvis');
+  if ('speechSynthesis' in window) {
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  }
+}
+
+function handle(raw) {
+  const text = raw.trim();
+  if (!text) return;
+  add(text, 'user');
+  const cmd = text.toLowerCase().replace(/^jarvis[,\s]*/, '');
+
+  if (cmd.startsWith('open ')) {
+    const name = cmd.slice(5).trim();
+    if (APPS[name]) {
+      say('Opening ' + name + '.');
+      window.open(APPS[name], '_blank');
+    } else {
+      say('"' + name + '" is not on your app list. Add it to APPS in the code to allow it.');
+    }
+    return;
+  }
+
+  if (cmd.startsWith('search ') || cmd.startsWith('google ')) {
+    const q = cmd.replace(/^(search|google)\s+/, '');
+    say('Searching for ' + q + '.');
+    window.open('https://www.google.com/search?q=' + encodeURIComponent(q), '_blank');
+    return;
+  }
+
+  if (cmd.startsWith('order ')) {
+    say('I can\'t place orders from this app. Tell me which store or website to open, and I will open it so you can order there.');
+    return;
+  }
+
+  if (cmd === 'time') {
+    say('It is ' + new Date().toLocaleTimeString() + '.');
+    return;
+  }
+
+  if (cmd.startsWith('note ')) {
+    const notes = JSON.parse(localStorage.getItem('notes') || '[]');
+    notes.push(text.slice(5));
+    localStorage.setItem('notes', JSON.stringify(notes));
+    say('Saved note.');
+    return;
+  }
+
+  say('I understand: open <app>, search <query>, time, note <text>. General questions need a connected AI model, which this offline build does not include.');
+}
+
+// Voice input (Chrome on Android; recognition usually needs internet)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SR) {
+  const rec = new SR();
+  rec.lang = 'en-IN';
+  rec.onresult = e => handle(e.results[0][0].transcript);
+  rec.onerror = () => { statusEl.textContent = 'Voice error'; };
+  rec.onend = () => { statusEl.textContent = 'Ready'; };
+  mic.onclick = () => { statusEl.textContent = 'Listening...'; rec.start(); };
+} else {
+  mic.disabled = true;
+  mic.title = 'Voice not supported in this browser';
+}
+
+document.getElementById('form').addEventListener('submit', e => {
+  e.preventDefault();
+  handle(input.value);
+  input.value = '';
+});
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+say('JARVIS online. Type or tap the mic.');
+</script>
+</body>
+</html>
